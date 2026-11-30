@@ -40,6 +40,7 @@
   background-color: rgb(50, 50, 50);
   max-width: calc(100% - 6rem);
   overflow-x: auto;
+  scrollbar-width: none;
   letter-spacing: 2;
 }
 

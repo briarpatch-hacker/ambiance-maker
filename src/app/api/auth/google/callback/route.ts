@@ -88,29 +88,54 @@ export async function GET(req: NextRequest) {
         .eq("id", existingUser.id);
       userId = existingUser.id;
     } else {
-      // Generate a random username using the DB function
-      const { data: usernameResult } = await supabase.rpc(
-        "generate_random_username",
-      );
-      const username = usernameResult || `User${randomString(8)}`;
+      // 10 tries with numbers 100-399, 10 with 2000-5599, then random fallback names
+      let newUserId: string | null = null;
+      for (let attempt = 0; attempt < 25 && !newUserId; attempt++) {
+        let username = `User${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+        if (attempt < 20) {
+          const { data: generated } = await supabase.rpc(
+            "generate_random_username",
+            { tier: attempt < 10 ? 1 : 2 },
+          );
+          if (generated) username = generated;
+        }
 
-      // Create new user
-      const { data: newUser, error: insertUserError } = await supabase
-        .from("users")
-        .insert({
-          google_id: profile.id,
-          email: profile.email.toLowerCase(),
-          username,
-          avatar: profile.picture || null,
-        })
-        .select("id")
-        .single();
+        const { data: newUser, error: insertUserError } = await supabase
+          .from("users")
+          .insert({
+            google_id: profile.id,
+            email: profile.email.toLowerCase(),
+            username,
+            avatar: profile.picture || null,
+          })
+          .select("id")
+          .single();
 
-      if (insertUserError || !newUser) {
-        console.error("[auth/callback] Failed to create user:", insertUserError);
+        if (newUser) {
+          newUserId = newUser.id;
+        } else if (insertUserError?.code !== "23505") {
+          console.error("[auth/callback] Failed to create user:", insertUserError);
+          return NextResponse.redirect(`${origin}/`);
+        } else if (!insertUserError.message.includes("username")) {
+          // google_id conflict: a concurrent request already created this user
+          const { data: racedUser } = await supabase
+            .from("users")
+            .select("id")
+            .eq("google_id", profile.id)
+            .single();
+          if (!racedUser) {
+            console.error("[auth/callback] Failed to create user:", insertUserError);
+            return NextResponse.redirect(`${origin}/`);
+          }
+          newUserId = racedUser.id;
+        }
+      }
+
+      if (!newUserId) {
+        console.error("[auth/callback] Could not find a free username");
         return NextResponse.redirect(`${origin}/`);
       }
-      userId = newUser.id;
+      userId = newUserId;
     }
 
     // Create a session row for this device

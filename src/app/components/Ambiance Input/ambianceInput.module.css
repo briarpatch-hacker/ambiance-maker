@@ -15,11 +15,12 @@
   min-width: max(30rem, 30%);
   border-radius: 0.4rem;
   border: 0.05rem solid rgb(30, 0, 30);
-  max-height: max-content;
+  /* An empty input keeps its own height; Firefox ignores max-height: max-content here */
+  align-self: flex-start;
 }
 
 .ambiance_input.video_found {
-  max-height: unset;
+  align-self: stretch;
 }
 
 .container {

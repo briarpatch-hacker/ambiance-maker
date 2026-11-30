@@ -120,7 +120,7 @@ body {
 }
 
 body {
-  color: light-dark(black, var(--grey-text));
+  color: var(--grey-text);
   font-family: var(--font-interface), "Segoe UI", "Helvetica Neue", sans-serif;
   font-size: 1.6rem;
   -webkit-font-smoothing: antialiased;

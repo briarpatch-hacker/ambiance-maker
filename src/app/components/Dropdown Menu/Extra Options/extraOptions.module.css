@@ -1,6 +1,6 @@
 .dropdown_menu_wrapper {
   position: relative;
-  font-family: "Roboto", sans-serif;
+  font-family: var(--font-interface), "Segoe UI", sans-serif;
   --smallBorder: 0.05rem solid var(--grey-text);
   --background-color: transparent;
 }

@@ -67,11 +67,13 @@ async function getOwnerInitialData(
 // Checks if the username exists, if they have publihed ambiance, and returns it with correct uppercase/lowercases if it does
 const getUsername = cache(
   async (username: string): Promise<string | undefined> => {
+    if (!/^[a-zA-Z0-9_]+$/.test(username)) return undefined;
     const supabase = createAdminClient();
     const { data, error } = await supabase
       .from("users")
       .select("username, id")
-      .ilike("username", username)
+      // "_" is a single-character wildcard in ILIKE unless escaped
+      .ilike("username", username.replace(/_/g, "\\_"))
       .single();
     if (error || !data?.id) {
       return undefined;

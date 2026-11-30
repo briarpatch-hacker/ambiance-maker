@@ -116,6 +116,7 @@
 @media screen and (max-width: 480px) {
   .sort_menu_wrapper {
     overflow-x: auto;
+    scrollbar-width: none;
     justify-content: flex-start;
   }
 

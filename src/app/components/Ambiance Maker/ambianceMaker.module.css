@@ -120,6 +120,13 @@
   white-space: nowrap;
 }
 
+.title,
+.metadata_wrapper,
+.author_wrapper,
+.rating_section {
+  scrollbar-width: none;
+}
+
 .title::-webkit-scrollbar,
 .metadata_wrapper::-webkit-scrollbar,
 .author_wrapper::-webkit-scrollbar,

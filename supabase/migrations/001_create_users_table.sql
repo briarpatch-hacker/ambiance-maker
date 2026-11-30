@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   google_id TEXT UNIQUE NOT NULL,
   email TEXT NOT NULL,
-  username VARCHAR(32) UNIQUE NOT NULL,
+  username VARCHAR(16) UNIQUE NOT NULL,
   avatar TEXT,
   role VARCHAR(20) NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
   account_status VARCHAR(20) NOT NULL DEFAULT 'good' CHECK (account_status IN ('good', 'shadowbanned')),
@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS users (
 
 -- Index for username lookups (profile pages, uniqueness checks)
 CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
+
+-- Usernames are unique regardless of letter case
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower ON users (lower(username));
 
 -- Index for Google ID lookups (login)
 CREATE INDEX IF NOT EXISTS idx_users_google_id ON users(google_id);
@@ -52,38 +55,49 @@ CREATE INDEX IF NOT EXISTS idx_sessions_last_active ON sessions(last_active);
 -- Random username generator
 -- ============================================
 
-CREATE OR REPLACE FUNCTION generate_random_username()
+DROP FUNCTION IF EXISTS generate_random_username();
+
+-- Tier 1 appends 100-399, tier 2 appends 2000-5599.
+-- Words must be 6 letters or fewer so names fit VARCHAR(16).
+CREATE OR REPLACE FUNCTION generate_random_username(tier INT DEFAULT 1)
 RETURNS TEXT AS $$
 DECLARE
   adjectives TEXT[] := ARRAY[
     'Swift', 'Bright', 'Calm', 'Clever', 'Cosmic',
     'Azure', 'Bold', 'Chill', 'Eager', 'Fizzy',
     'Gentle', 'Golden', 'Happy', 'Keen', 'Lucky',
-    'Mellow', 'Radiant', 'Noble', 'Plucky', 'Vivid',
+    'Mellow', 'Neon', 'Noble', 'Daring', 'Vivid',
     'Rustic', 'Sandy', 'Silent', 'Silver', 'Snowy',
-    'Stellar', 'Speedy', 'Starry', 'Sunny', 'Crimson',
-    'Wandering', 'Whimsy', 'Winter', 'Wispy', 'Zesty'
+    'Astral', 'Lunar', 'Speedy', 'Starry', 'Sunny',
+    'Maroon', 'Nomad', 'Whimsy', 'Winter', 'Wispy',
+    'Upbeat', 'Brave', 'Cozy', 'Dreamy', 'Amber'
   ];
   nouns TEXT[] := ARRAY[
     'Anchor', 'Bison', 'Breeze', 'Condor', 'Cedar',
     'Cloud', 'Comet', 'Coral', 'Crane', 'Dune',
     'Falcon', 'Lotus', 'Finch', 'Forest', 'Frost',
-    'Gazelle', 'Harbor', 'Hawk', 'Heron', 'Horizon',
-    'Lantern', 'Leaf', 'Ember', 'Meadow', 'Moon',
-    'Nebula', 'Oakley', 'Orchid', 'Penguin', 'Owl',
-    'Panda', 'Pebble', 'Phoenix', 'Pine', 'Quill',
-    'Raven', 'Reed', 'Ridge', 'River', 'Robin',
-    'Sage', 'Sparrow', 'Stone', 'Storm', 'Summit',
-    'Thistle', 'Tide', 'Timber', 'Wren', 'Zenith'
+    'Impala', 'Harbor', 'Hawk', 'Heron', 'Vista',
+    'Beacon', 'Torch', 'Leaf', 'Ember', 'Meadow',
+    'Moon', 'Nebula', 'Oakley', 'Orchid', 'Otter',
+    'Orca', 'Owl', 'Panda', 'Pebble', 'Dragon',
+    'Pine', 'Quill', 'Raven', 'Reed', 'Ridge',
+    'River', 'Robin', 'Sage', 'Lark', 'Stone',
+    'Storm', 'Summit', 'Clover', 'Tide', 'Timber',
+    'Wren', 'Zenith', 'Willow', 'Maple', 'Fox',
+    'Lynx', 'Canyon', 'Brook', 'Aurora', 'Koala'
   ];
   adj TEXT;
   noun TEXT;
-  num TEXT;
+  num INT;
 BEGIN
   adj := adjectives[1 + floor(random() * array_length(adjectives, 1))];
   noun := nouns[1 + floor(random() * array_length(nouns, 1))];
-  num := lpad((floor(random() * 400) + 1)::TEXT, 3, '0');
-  RETURN adj || noun || num;
+  IF tier = 2 THEN
+    num := 2000 + floor(random() * 3600);
+  ELSE
+    num := 100 + floor(random() * 300);
+  END IF;
+  RETURN adj || noun || num::TEXT;
 END;
 $$ LANGUAGE plpgsql;
 
