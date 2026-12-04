@@ -13,13 +13,14 @@
   padding: 2vh 0 10vh;
 }
 
+/* Oversized: iOS Chrome's viewport units stop short of the screen once its toolbar collapses */
 .backdrop::before {
   content: "";
   position: fixed;
-  top: 0;
+  top: -50vh;
   left: 0;
   width: 100vw;
-  height: 100svh;
+  height: 200vh;
   background-color: rgba(0, 0, 0, 0.6);
   pointer-events: none;
   z-index: -1;

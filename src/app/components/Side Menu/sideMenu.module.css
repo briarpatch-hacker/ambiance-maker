@@ -1,13 +1,21 @@
 .side_menu {
+  position: relative;
+  z-index: 100;
   width: 19.2rem;
   min-width: 19.2rem;
+  border-right: 0.1rem solid rgba(57, 50, 57);
   transition:
     width 0.2s,
     min-width 0.2s;
+  /* We want the background color here as well for ios safari  */
+  background-color: rgb(50, 50, 50);
 }
 
 .fixed_wrapper {
   position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
   width: 19.2rem;
   min-width: 19.2rem;
   transition:
@@ -15,14 +23,10 @@
     min-width 0.2s;
   display: flex;
   flex-direction: column;
-  padding: 1.2rem 0.1rem 0 0.2rem;
+  padding: 1.2rem 0.2rem 0;
   overflow-y: scroll;
   scrollbar-width: none;
-  height: 100vh;
-  max-height: 100vh;
   background-color: rgb(50, 50, 50);
-  z-index: 100;
-  border-right: 0.1rem solid rgba(57, 50, 57);
 }
 
 .fixed_wrapper::-webkit-scrollbar {

@@ -223,4 +223,8 @@
   .delay_label_loop {
     display: none;
   }
+
+  .delay_input {
+    font-size: 16px;
+  }
 }
