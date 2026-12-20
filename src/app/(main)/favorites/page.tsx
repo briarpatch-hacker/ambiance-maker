@@ -42,7 +42,7 @@ async function getFavorites() {
   const { data: ambiancesData, error: ambiancesError } = await supabase
     .from("ambiances")
     .select(
-      "id, title, thumbnail, views, rating_sum, rating_count, published_at, description, users!user_id(username)",
+      "id, title, thumbnail, views, rating_score, rating_count, published_at, description, users!user_id(username)",
     )
     .in("id", ids)
     .eq("status", "published");
@@ -66,8 +66,7 @@ export default async function Page() {
     thumbnail: a.thumbnail,
     views: a.views,
     author: a.users?.username,
-    ratingTotal:
-      a.rating_count >= 8 ? a.rating_sum / a.rating_count : undefined,
+    ratingTotal: a.rating_score ?? undefined,
     ratingCount: a.rating_count,
     datePublished: a.published_at ? new Date(a.published_at) : undefined,
     description: a.description,

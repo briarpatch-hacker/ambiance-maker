@@ -11,7 +11,7 @@
 .bg {
   position: absolute;
   inset: -2rem 0;
-  background-image: url("/images/hero.png");
+  background-image: url("/images/hero.webp");
   background-size: auto 28rem;
   background-repeat: repeat-x;
   background-position-x: 0;

@@ -91,11 +91,10 @@ export async function GET(req: NextRequest) {
         query = query.order("published_at", { ascending: true });
         break;
       case "best":
-        // Bayesian score DESC; rating_score is NULL for count < 8 → sorts to end automatically
-        query = query.order("rating_score", {
-          ascending: false,
-          nullsFirst: false,
-        });
+        // Bayesian score DESC (NULL for count < 8), then count as tiebreaker
+        query = query
+          .order("rating_score", { ascending: false, nullsFirst: false })
+          .order("rating_count", { ascending: false });
         break;
       default: // newest
         query = query.order("published_at", { ascending: false });
