@@ -85,6 +85,10 @@ interface PlayerSlot {
   pendingSpeed: boolean;
   // undefined = creation never attempted, true = in progress, false = finished
   initializing: boolean | undefined;
+  // Finishes the setup of a video that is being played muted to load its title / duration
+  finishPriming: (() => void) | null;
+  // True if the user asked for playback while the video was priming
+  keepPlaying: boolean;
 }
 
 const createSlot = (): PlayerSlot => ({
@@ -102,6 +106,8 @@ const createSlot = (): PlayerSlot => ({
   pendingVolume: false,
   pendingSpeed: false,
   initializing: undefined,
+  finishPriming: null,
+  keepPlaying: false,
 });
 
 // Pulls the video id out of a /watch?v=id , /shorts/id , or /embed/id link
@@ -194,6 +200,8 @@ export default React.memo(function AmbiancePlayer({
 
   // Player controls
   const [muted, setMuted] = useState(false);
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
 
   // Handles fullscreen mode on the ambiance player
   const fullscreenHandle = useFullScreenHandle();
@@ -230,10 +238,14 @@ export default React.memo(function AmbiancePlayer({
     });
   };
 
+  // A player that is muted while the controls aren't is only priming, not playing
   const isAnyOtherPlaying = (index: number) =>
     slotsRef.current.some(
       (slot, i) =>
-        slot.player && i !== index && slot.player.getPlayerState() === 1,
+        slot.player &&
+        i !== index &&
+        slot.player.getPlayerState() === 1 &&
+        (mutedRef.current || !slot.player.isMuted()),
     );
 
   const clearLoopTimeout = (slot: PlayerSlot) => {
@@ -377,14 +389,27 @@ export default React.memo(function AmbiancePlayer({
     videoId: string | undefined,
     initial: VideoData | undefined,
     extra: Partial<VideoData>,
+    primed = false,
   ) => {
     const slot = slotsRef.current[index];
+    const title = player.getVideoData().title;
+    // Shorts in YouTube's embed experiment report no title / duration until they play,
+    // so they are played muted and this setup is finished once they are playing
+    if (!title && !primed && player.getPlayerState() === 5) {
+      slot.keepPlaying = false;
+      slot.finishPriming = () =>
+        initializeVideo(player, index, videoId, initial, extra, true);
+      player.mute();
+      player.playVideo();
+      return;
+    }
     slot.cuedVideoId = videoId;
     slot.prevStartTime = initial?.startTime ?? 0;
-    const duration = player.getDuration();
+    // A playing video reports fractional seconds (60.041) where a cued one reports whole (61)
+    const duration = Math.ceil(player.getDuration());
     setVideoData &&
       updateObjectArr(setVideoData, index, {
-        title: player.getVideoData().title,
+        title,
         duration,
         startTime: initial?.startTime || 0,
         endTime: initial?.endTime || duration,
@@ -406,10 +431,15 @@ export default React.memo(function AmbiancePlayer({
     // or if this video itself was playing before the link was replaced
     if (
       isAnyOtherPlaying(index) ||
-      playbackRef.current[index]?.isPlaying === true
+      playbackRef.current[index]?.isPlaying === true ||
+      (primed && slot.keepPlaying)
     ) {
       player.playVideo();
+    } else if (primed) {
+      player.pauseVideo();
+      player.seekTo(initial?.startTime || 0);
     }
+    if (primed && !mutedRef.current) unmutePlayer(player, index);
     startSyncInterval(player, index);
   };
 
@@ -515,10 +545,16 @@ export default React.memo(function AmbiancePlayer({
           slot.lastVolume = undefined;
           slot.lastSpeed = undefined;
           clearSyncInterval(slot);
+          // Drops a priming that never reached playback (e.g. autoplay was blocked)
+          if (slot.finishPriming) {
+            slot.finishPriming = null;
+            if (!mutedRef.current) slot.player?.unMute();
+          }
 
           if (slot.player) {
             try {
-              slot.player.stopVideo();
+              // stopVideo fires a title-less cue event, so skip it when nothing has been played
+              if (slot.player.getPlayerState() !== 5) slot.player.stopVideo();
               slot.player.cueVideoById({ videoId });
             } catch (e) {
               slot.player = null;
@@ -583,6 +619,12 @@ export default React.memo(function AmbiancePlayer({
                   switch (e.data) {
                     // Video started playing after being seeking/buffering/being unpaused
                     case 1: {
+                      if (slot.finishPriming) {
+                        const finishPriming = slot.finishPriming;
+                        slot.finishPriming = null;
+                        finishPriming();
+                        break;
+                      }
                       const currentTime = player.getCurrentTime();
                       const startTime =
                         videoDataRef.current[index].startTime || 0;
@@ -606,12 +648,17 @@ export default React.memo(function AmbiancePlayer({
                     case 5: {
                       const cuedVideoId = player.getVideoData().video_id;
                       const currentTitle = player.getVideoData().title;
-                      // Ignore cues without a title; allow same-ID cues when the video is hidden
+                      // Ignore cues without a title unless they are for the current link (those get primed);
+                      // allow same-ID cues when the video is hidden
                       // This is done to avoid ambInput collapse and re-expand when link is replaced
                       // We also need the title condition so deleting and immediately loading the same link works
                       if (
                         cuedVideoId &&
-                        currentTitle &&
+                        (currentTitle ||
+                          cuedVideoId ===
+                            extractYouTubeId(
+                              videoDataRef.current[index].src,
+                            )) &&
                         (cuedVideoId !== slot.cuedVideoId ||
                           !videoDataRef.current[index].title)
                       ) {
@@ -710,7 +757,8 @@ export default React.memo(function AmbiancePlayer({
     ) {
       return;
     }
-    forEachPlayer((player, index) => {
+    forEachPlayer((player, index, slot) => {
+      slot.keepPlaying = true;
       clearDelayTimeout(index);
       player.playVideo();
     });
@@ -748,7 +796,8 @@ export default React.memo(function AmbiancePlayer({
   // Seeks every player to the time returned by getTime, resumes it, and unmutes
   const seekAll = useCallback(
     (getTime: (player: any, vd: VideoData) => number) => {
-      forEachPlayer((player, index) => {
+      forEachPlayer((player, index, slot) => {
+        slot.keepPlaying = true;
         clearDelayTimeout(index);
         player.seekTo(getTime(player, videoDataRef.current[index]));
         player.playVideo();
@@ -789,6 +838,7 @@ export default React.memo(function AmbiancePlayer({
   const seekOne = (index: number, time: number) => {
     const player = slotsRef.current[index]?.player;
     if (!player) return;
+    slotsRef.current[index].keepPlaying = true;
     clearDelayTimeout(index);
     player.seekTo(time);
     player.playVideo();
